@@ -1,5 +1,7 @@
 G::=E$
 E::=T{[+-]T}*
 T::=P{[*/]P}*
-P::=(E)|N
+P::=(E)|N|F|V
 N::=[0-9]+
+F::=sin(E)|cos(E)|ln(E)|exp(E)
+V::=[A-Za-z];
