@@ -5,6 +5,8 @@
 #include <ctype.h>
 #include <string.h>
 
+#define CUMMING_DUMP
+
 #ifdef CUMMING_DUMP
     #define CUM_ON(...) __VA_ARGS__
 #else
@@ -189,21 +191,56 @@ static const size_t VARS_BY_NUM_ARR_SIZE = sizeof(VARIABLES_BY_NUM) / sizeof(VAR
         free(___ptr___), ___ptr___ = NULL; \
     } } while(0)
 
-double GetG(const char **string);
-double GetE(const char **str);
-double GetT(const char **str);
-double GetP(const char **str);
+// TODO different files
+
+tree_node_t *GetG(const char **string);
+tree_node_t *GetE(const char **str);
+tree_node_t *GetT(const char **str);
+tree_node_t *GetP(const char **str);
 funcs_t GetFuncFromStr(const char *buf);
-double GetF(const char **str);
+tree_node_t *GetF(const char **str);
 size_t GetVariableNumBySym(int sym);
-double GetV(const char **str);
-double GetN(const char **str);
+tree_node_t *GetV(const char **str);
+tree_node_t *GetN(const char **str);
 int IsNum(int sym);
+
+tree_node_t *NewSingleArgNode(funcs_t op, tree_node_t *node_left);
+tree_node_t *NewDoubleArgNode(funcs_t op, tree_node_t *node_left, tree_node_t *node_right);
+int DestroyBranch(tree_node_t **node);
+void ClearBranchNoUseIt(tree_node_t **node);
+tree_node_t *NewNode(node_type_t type, node_data_t val, tree_node_t *parent, tree_node_t *left, tree_node_t *right);
+
+void GraphBranch(FILE *fp, tree_node_t *node, const char *commentary);
+void SetGlobalSettings(FILE *fp, const char *commentary);
+void BranchPrint(FILE *fp, tree_node_t *node, size_t rank);
+void AdjustPrintOneNode(FILE *fp, tree_node_t *node, size_t rank);
+int StartGraphvizTxtCmd(const char *txt_path, const char *png_path);
+const char *CrPngGraphLine(const char *txt_path, const char *png_path);
+void GetGraphTree(tree_node_t *start_node, const char *txt_f_name, const char *png_f_name, const char *commentary);
+
+#define _NUM(___val_) NewNode(CONST, (node_data_t){.const_val = ___val_}, NULL, NULL, NULL)
+#define _VAR(___var_) NewNode(VARIABLE, (node_data_t){.var_ind = ___var_}, NULL, NULL, NULL)
+
+#define _ADD(___node_left_, ___node_right_) NewDoubleArgNode(ADD_F, ___node_left_, ___node_right_)
+#define _MULT(___node_left_, ___node_right_) NewDoubleArgNode(MULT_F, ___node_left_, ___node_right_)
+#define _SUB(___node_left_, ___node_right_) NewDoubleArgNode(SUB_F, ___node_left_, ___node_right_)
+#define _DIV(___node_left_, ___node_right_) NewDoubleArgNode(DIV_F, ___node_left_, ___node_right_)
+#define _POW(___node_left_, ___node_right_) NewDoubleArgNode(POW_F, ___node_left_, ___node_right_)
+#define _LN(___arg_node_)  NewSingleArgNode(LN_F, ___arg_node_)
+#define _EXP(___arg_node_) NewSingleArgNode(EXP_F, ___arg_node_)
+#define _SIN(___arg_node_) NewSingleArgNode(SIN_F, ___arg_node_)
+#define _COS(___arg_node_) NewSingleArgNode(COS_F, ___arg_node_)
 
 int main() {
     VARIABLES_BY_NUM[GetVariableNumBySym('x')].value = 10;
     const char *string = "ln(10*2+5*(20*4+100)+1+exp(exp(2)))+ln(x*x+50)";
-    printf("%lg\n", GetG(&string));
+    tree_node_t *new_node = GetG(&string);
+    GetGraphTree(new_node, "TxtGraph.txt", "MyAnotherPng.png", "NO COM");
+    // FILE *fp = fopen("TxtGraph.txt", "w");
+    // GraphBranch(fp, new_node, "NO COM");
+    // fclose(fp);
+    // StartGraphvizTxtCmd("TxtGraph.txt", "MYPNG.png");
+    DestroyBranch(&new_node);
     return 0;
 }
 
@@ -212,12 +249,12 @@ void SyntaxError(void) {
     abort();
 }
 
-double GetG(const char **str) {
+tree_node_t *GetG(const char **str) {
     assert(str);
     assert(*str);
 
     const char *reserve_ptr = *str;
-    double val = GetE(&reserve_ptr);
+    tree_node_t *val = GetE(&reserve_ptr);
     // printf("=%c=\n", *reserve_ptr);
     if (*reserve_ptr!= SYM_TERMINATOR) {
         SyntaxError();
@@ -226,57 +263,58 @@ double GetG(const char **str) {
     return val;
 }
 
-double GetE(const char **str) {
+tree_node_t *GetE(const char **str) {
     assert(str);
     assert(*str);
 
-    double val = GetT(str);
+    tree_node_t *val = GetT(str);
     while (**str == SYM_SUMMATOR || **str == SYM_SUBTRACTOR) {
         int oper = **str;
         (*str)++;
-        double new_val = GetT(str);
+        tree_node_t *new_val = GetT(str);
+        tree_node_t *res_node = NULL;
         switch (oper) {
         case SYM_SUMMATOR:
-            val += new_val;
+            val = res_node = _ADD(val, new_val);
             break;
         case SYM_SUBTRACTOR:
-            val -= new_val;
+            val = res_node = _SUB(val, new_val);
             break;
         };       
     }
     return val;
 }
 
-double GetT(const char **str) {
+tree_node_t *GetT(const char **str) {
     assert(str);
     assert(*str);
 
-    double val = GetP(str);
+    tree_node_t *val = GetP(str);
     // printf("%d\n", val);
     while (**str == SYM_MULTIPLIER || **str == SYM_DIVIDOR) {
         int oper = **str;
         (*str)++;
-        double new_val = GetP(str);
+        tree_node_t *new_val = GetP(str);
         // printf("%d\n", new_val);
         switch (oper) {
         case SYM_MULTIPLIER:
-            val *= new_val;
+            val = _MULT(val, new_val);
             break;
         case SYM_DIVIDOR:
-            val /= new_val;
+            val = _DIV(val, new_val);
             break;
         };
     }
     return val;
 }
 
-double GetP(const char **str) {
+tree_node_t *GetP(const char **str) {
     assert(str);
     assert(*str);
 
     if (**str == '(') {
         (*str)++;
-        double val = GetE(str);
+        tree_node_t *val = GetE(str);
         assert(**str == ')');
         (*str)++;
         return val;
@@ -290,14 +328,12 @@ double GetP(const char **str) {
             tmp++;
         }
         if ((*tmp) == '(') {
-            
             return GetF(str);
         }
         return GetV(str);
     }
-    
     SyntaxError();
-    return DATA_DEFAULT_VAL;
+    return NULL;
 }
 
 const char *GetFuncNameByNum(funcs_t num) {
@@ -335,7 +371,7 @@ funcs_t GetFuncFromStr(const char *buf) {
     return UNKOWN_F;
 }
 
-double GetF(const char **str) {
+tree_node_t *GetF(const char **str) {
     assert(str);
     assert(*str);
 
@@ -346,19 +382,20 @@ double GetF(const char **str) {
         }
         assert(**str == '(');
         (*str)++;
-        double val = GetE(str);
+        tree_node_t *val = GetE(str);
+        tree_node_t *res_node = NULL;
         switch (funcy) {
         case SIN_F:
-            val = sin(val);
+            res_node = _SIN(val);
             break;
         case COS_F:
-            val = cos(val);
+            res_node = _COS(val);
             break;
         case LN_F:
-            val = log(val);
+            res_node = _LN(val);
             break;
         case EXP_F:
-            val = exp(val);
+            res_node = _EXP(val);
             break;
         default:
             SyntaxError();
@@ -366,10 +403,10 @@ double GetF(const char **str) {
         };
         assert(**str == ')');
         (*str)++;
-        return val;
+        return res_node;
     }
     SyntaxError();
-    return 0;
+    return NULL;
 }
 
 size_t GetVariableNumBySym(int sym) {
@@ -381,23 +418,24 @@ size_t GetVariableNumBySym(int sym) {
     return 0;
 }
 
-double GetV(const char **str) {
+tree_node_t *GetV(const char **str) {
     assert(str);
     assert(*str);
 
-    size_t var_ind = GetVariableNumBySym(**str);
-    if (var_ind == 0) {
+    size_t var_index = GetVariableNumBySym(**str);
+    if (var_index == 0) {
         SyntaxError();
-        return DATA_DEFAULT_VAL;
+        return NULL;
     }
-    double val = VARIABLES_BY_NUM[var_ind].value;
+    tree_node_t *res = _VAR(var_index);
+    // double val = VARIABLES_BY_NUM[var_index].value;
     while (**str != '\0' && **str != SYM_TERMINATOR && (isalnum((unsigned char)**str) || **str == '_')) { // FIXME НАДО ДОДЕЛАТЬ ЧТЕНИЕ МНОГОБУКВЕННЫХ ПЕРЕМЕНННЫХ
         (*str)++;
     }
-    return val;
+    return res;
 }
 
-double GetN(const char **str) {
+tree_node_t *GetN(const char **str) {
     assert(str);
     assert(*str);
 
@@ -405,19 +443,53 @@ double GetN(const char **str) {
     int offset = 0;
     if (sscanf(*str, "%lg%n", &val, &offset) == 1) {
         *str += offset;
-        return val;
+        return _NUM(val);
     }
     SyntaxError();
     *str += offset;
     // while (IsNum(**str)) {
     //     val = val * 10 + (*(*str)++) - '0';
     // }
-    return val;
+    return NULL;
 }
 
 int IsNum(int sym) {
     return ('0' <= sym && sym <= '9') ? 1 : 0;
 }
+
+tree_node_t *NewSingleArgNode(funcs_t op, tree_node_t *node_left) {
+    if (node_left == NULL) {
+        return NULL;
+    }
+    tree_node_t *res = NewNode(OPERATION, (node_data_t){.func_type = op}, NULL, node_left, NULL);
+    if (res == NULL) {
+        DestroyBranch(&node_left);
+    }
+    return res;
+}
+
+tree_node_t *NewDoubleArgNode(funcs_t op, tree_node_t *node_left, tree_node_t *node_right) {
+    if (node_left == NULL || node_right == NULL) {
+        if (node_left != NULL) {
+            DestroyBranch(&node_left);
+        }
+        if (node_right != NULL) {
+            DestroyBranch(&node_right);
+        }
+        return NULL;
+    }
+    tree_node_t *res = NewNode(OPERATION, (node_data_t){.func_type = op}, NULL, node_left, node_right);
+    if (res == NULL) {
+        if (node_left != NULL) {
+            DestroyBranch(&node_left);
+        }
+        if (node_right != NULL) {
+            DestroyBranch(&node_right);
+        }
+    }
+    return res;
+}
+
 
 // tree_node_t *CreateNode(elem_tree_t val, node_type_t type) {
 
@@ -444,25 +516,25 @@ int IsNum(int sym) {
 //     return new_node;
 // }
 
-// tree_node_t *NewNode(node_type_t type, node_data_t val, tree_node_t *parent, tree_node_t *left, tree_node_t *right) {
-//     tree_node_t *new_node = (tree_node_t *)calloc(1, sizeof(tree_node_t));
-//     if (new_node == NULL) {
-//         V_ERRS(fprintf(stderr, "FAILED memory allocation of a new node\n");)
-//         return NULL;
-//     }
-//     if (left != NULL) {
-//         left->parent = new_node;
-//     }
-//     if (right != NULL) {
-//         right->parent = new_node;
-//     }
-//     new_node->parent = parent;
-//     new_node->type = type;
-//     new_node->data = val;
-//     new_node->left_node = left;
-//     new_node->right_node = right;
-//     return new_node;
-// }
+tree_node_t *NewNode(node_type_t type, node_data_t val, tree_node_t *parent, tree_node_t *left, tree_node_t *right) {
+    tree_node_t *new_node = (tree_node_t *)calloc(1, sizeof(tree_node_t));
+    if (new_node == NULL) {
+        V_ERRS(fprintf(stderr, "FAILED memory allocation of a new node\n");)
+        return NULL;
+    }
+    if (left != NULL) {
+        left->parent = new_node;
+    }
+    if (right != NULL) {
+        right->parent = new_node;
+    }
+    new_node->parent = parent;
+    new_node->type = type;
+    new_node->data = val;
+    new_node->left_node = left;
+    new_node->right_node = right;
+    return new_node;
+}
 
 // bin_node_err_t NodeLinkLeft(tree_node_t *parent_node, tree_node_t *new_node) {
 //     assert(parent_node);
@@ -507,41 +579,41 @@ int IsNum(int sym) {
 //     return ENODE_OK;
 // }
 
-// void ClearBranchNoUseIt(tree_node_t **node) {
-//     assert(node);
-//     assert(*node);
+void ClearBranchNoUseIt(tree_node_t **node) {
+    assert(node);
+    assert(*node);
 
     
-//     if ((*node)->left_node) {
-//         ClearBranchNoUseIt(&((*node)->left_node));
-//     }
-//     if ((*node)->right_node) {
-//         ClearBranchNoUseIt(&((*node)->right_node));
-//     }
+    if ((*node)->left_node) {
+        ClearBranchNoUseIt(&((*node)->left_node));
+    }
+    if ((*node)->right_node) {
+        ClearBranchNoUseIt(&((*node)->right_node));
+    }
     
-//     FREE((*node), sizeof(tree_node_t));
-// }
+    FREE((*node), sizeof(tree_node_t));
+}
 
-// int DestroyBranch(tree_node_t **node) {
-//     assert(node);
-//     assert(*node);
+int DestroyBranch(tree_node_t **node) {
+    assert(node);
+    assert(*node);
 
-//     tree_node_t *tmp_node = (*node);
-//     if (tmp_node->parent && tmp_node->parent != ROOT_NODE_NO_ASSERT_PTR) {
-//         if (tmp_node->parent->left_node == *node) {
-//             tmp_node->parent->left_node = NULL;
-//         }
-//         else {
-//             if (tmp_node->parent->right_node == *node) {
-//                 tmp_node->parent->right_node = NULL;
-//             }
-//         }
-//     }
+    tree_node_t *tmp_node = (*node);
+    if (tmp_node->parent && tmp_node->parent != ROOT_NODE_NO_ASSERT_PTR) {
+        if (tmp_node->parent->left_node == *node) {
+            tmp_node->parent->left_node = NULL;
+        }
+        else {
+            if (tmp_node->parent->right_node == *node) {
+                tmp_node->parent->right_node = NULL;
+            }
+        }
+    }
     
-//     ClearBranchNoUseIt(&tmp_node);
-//     (*node) = NULL;
-//     return errno;
-// }
+    ClearBranchNoUseIt(&tmp_node);
+    (*node) = NULL;
+    return errno;
+}
 
 // FILE *GetCheckedFile(const char *f_name, const char *f_mode) {
 //     assert(f_name);
@@ -556,72 +628,119 @@ int IsNum(int sym) {
 //     return fp;
 // }
 
-// void GraphBranch(FILE *fp, tree_node_t *node, const char *commentary) {
-//     assert(fp);
-//     assert(node);
+void GraphBranch(FILE *fp, tree_node_t *node, const char *commentary) {
+    assert(fp);
+    assert(node);
 
-//     SetGlobalSettings(fp, commentary);
-//     BranchPrint(fp, node, 1);
-//     CLOSE_BRACE(fp);
-// }
+    SetGlobalSettings(fp, commentary);
+    BranchPrint(fp, node, 1);
+    CLOSE_BRACE(fp);
+}
 
-// void SetGlobalSettings(FILE *fp, const char *commentary) {
-//     assert(fp);
-//     assert(commentary);
+void SetGlobalSettings(FILE *fp, const char *commentary) {
+    assert(fp);
+    assert(commentary);
 
-//     fprintf(fp, "digraph G {\n");
-//     fprintf(fp, "nodesep=%lg;\n", NODESEP_VAL);
-//     fprintf(fp, "splines=" SPLINES_TYPE ";\n");
-//     fprintf(fp, "ranksep=%lg;\n", RANKSEP_VAL);
-//     if (strlen(commentary)) {
-//         fprintf(fp, "label=\"%s\"; labelloc=\"t\"; fontsize=%d; fontname=\""
-//             LABEL_FONT "\";\n", commentary, FONT_SIZE);
-//     }
-//     fprintf(fp, "rankdir=%s;\n", ORIENTATION_VER);
-//     fprintf(fp, "node [shape=" NODE_SHAPE ", color=\"" NODE_COLOR "\", penwidth=5.0, "
-//         "style=filled, fillcolor=\"" NODE_FILL_COLOR "\", fontsize=%d, fontname=\"Helvetica-Bold\"];\n", NODE_FONT_SIZE);
-// }
+    fprintf(fp, "digraph G {\n");
+    fprintf(fp, "nodesep=%lg;\n", NODESEP_VAL);
+    fprintf(fp, "splines=" SPLINES_TYPE ";\n");
+    fprintf(fp, "ranksep=%lg;\n", RANKSEP_VAL);
+    if (strlen(commentary)) {
+        fprintf(fp, "label=\"%s\"; labelloc=\"t\"; fontsize=%d; fontname=\""
+            LABEL_FONT "\";\n", commentary, FONT_SIZE);
+    }
+    fprintf(fp, "rankdir=%s;\n", ORIENTATION_VER);
+    fprintf(fp, "node [shape=" NODE_SHAPE ", color=\"" NODE_COLOR "\", penwidth=5.0, "
+        "style=filled, fillcolor=\"" NODE_FILL_COLOR "\", fontsize=%d, fontname=\"Helvetica-Bold\"];\n", NODE_FONT_SIZE);
+}
 
-// void BranchPrint(FILE *fp, tree_node_t *node, size_t rank) {
-//     assert(fp);
-//     assert(node);
+void BranchPrint(FILE *fp, tree_node_t *node, size_t rank) {
+    assert(fp);
+    assert(node);
 
-//     AdjustPrintOneNode(fp, node, rank);
-//     if (node->left_node) {
-//         fprintf(fp, "son%p:" CUM_ON("left:") "sw -> son%p:" CUM_ON("parent:") "n [weight=1, penwidth=2.5, color=\"" 
-//             NODE_CONNECTION_COLOR_YES "\"];\n", node, node->left_node);
-//         BranchPrint(fp, node->left_node, rank + 1);
-//     }
-//     if (node->right_node) {
-//         fprintf(fp, "son%p:" CUM_ON("right:") "se -> son%p:" CUM_ON("parent:") "n [weight=1, penwidth=2.5, color=\"" 
-//             NODE_CONNECTION_COLOR_NO "\"];\n", node, node->right_node);
-//         BranchPrint(fp, node->right_node, rank + 1);
-//     }
-// }
+    AdjustPrintOneNode(fp, node, rank);
+    if (node->left_node) {
+        fprintf(fp, "son%p:" CUM_ON("left:") "sw -> son%p:" CUM_ON("parent:") "n [weight=1, penwidth=2.5, color=\"" 
+            NODE_CONNECTION_COLOR_YES "\"];\n", node, node->left_node);
+        BranchPrint(fp, node->left_node, rank + 1);
+    }
+    if (node->right_node) {
+        fprintf(fp, "son%p:" CUM_ON("right:") "se -> son%p:" CUM_ON("parent:") "n [weight=1, penwidth=2.5, color=\"" 
+            NODE_CONNECTION_COLOR_NO "\"];\n", node, node->right_node);
+        BranchPrint(fp, node->right_node, rank + 1);
+    }
+}
 
-// void AdjustPrintOneNode(FILE *fp, tree_node_t *node, size_t rank) {
-//     assert(fp);
-//     assert(node);
+void AdjustPrintOneNode(FILE *fp, tree_node_t *node, size_t rank) {
+    assert(fp);
+    assert(node);
 
-//     switch (node->type) {
-//     case CONST:
-//         fprintf(fp, "son%p [label=\"{" CUM_ON("<parent> parent = %p | self = %p | {type = %d (" GET_STR(CONST) ") | data = ") "%lg" 
-//             CUM_ON("} | {<left> left = %p | <right> right = %p}") "}\", fillcolor=\"" NODE_END_FILL_COLOR "\"];\n", 
-//             node, CUM_ON(node->parent, node, (int)node->type, ) node->data.const_val CUM_ON(, node->left_node, node->right_node));
-//         break;
-//     case VARIABLE:
-//         fprintf(fp, "son%p [label=\"{" CUM_ON("<parent> parent = %p | self = %p | {type = %d (" GET_STR(VARIABLE) ") | data = ") "%c" 
-//             CUM_ON("} | {<left> left = %p | <right> right = %p}") "}\", fillcolor=\"" NODE_END_FILL_COLOR "\"];\n", 
-//             node, CUM_ON(node->parent, node, (int)node->type, ) VARIABLES_BY_NUM[node->data.var_ind].symbol CUM_ON(, node->left_node, node->right_node));
-//         break;
-//     case OPERATION:
-//         fprintf(fp, "son%p [label=\"{" CUM_ON("<parent> parent = %p | self = %p | {type = %d (" GET_STR(OPERATION) ") | data = ") "%s" 
-//             CUM_ON("} | {<left> left = %p | <right> right = %p}") "}\", fillcolor=\"" NODE_END_FILL_COLOR "\"];\n", 
-//             node, CUM_ON(node->parent, node, (int)node->type, ) GetFuncNameByNum(node->data.func_type) CUM_ON(, node->left_node, node->right_node));
-//         break;
-//     };
-//     fprintf(fp, "subgraph level_%llu { { rank=same; son%p; } }\n", rank, node);
-// }
+    switch (node->type) {
+    case CONST:
+        fprintf(fp, "son%p [label=\"{" CUM_ON("<parent> parent = %p | self = %p | {type = %d (" GET_STR(CONST) ") | data = ") "%lg" 
+            CUM_ON("} | {<left> left = %p | <right> right = %p}") "}\", fillcolor=\"" NODE_END_FILL_COLOR "\"];\n", 
+            node, CUM_ON(node->parent, node, (int)node->type, ) node->data.const_val CUM_ON(, node->left_node, node->right_node));
+        break;
+    case VARIABLE:
+        fprintf(fp, "son%p [label=\"{" CUM_ON("<parent> parent = %p | self = %p | {type = %d (" GET_STR(VARIABLE) ") | data = ") "%c" 
+            CUM_ON("} | {<left> left = %p | <right> right = %p}") "}\", fillcolor=\"" NODE_END_FILL_COLOR "\"];\n", 
+            node, CUM_ON(node->parent, node, (int)node->type, ) VARIABLES_BY_NUM[node->data.var_ind].symbol CUM_ON(, node->left_node, node->right_node));
+        break;
+    case OPERATION:
+        fprintf(fp, "son%p [label=\"{" CUM_ON("<parent> parent = %p | self = %p | {type = %d (" GET_STR(OPERATION) ") | data = ") "%s" 
+            CUM_ON("} | {<left> left = %p | <right> right = %p}") "}\", fillcolor=\"" NODE_END_FILL_COLOR "\"];\n", 
+            node, CUM_ON(node->parent, node, (int)node->type, ) GetFuncNameByNum(node->data.func_type) CUM_ON(, node->left_node, node->right_node));
+        break;
+    };
+    fprintf(fp, "subgraph level_%llu { { rank=same; son%p; } }\n", rank, node);
+}
+
+const char *CrPngGraphLine(const char *txt_path, const char *png_path) {
+    assert(txt_path);
+    assert(png_path);
+
+    size_t full_size = CMD_EXTRA_SYMBOLS_AMOUNT + strlen(txt_path) + strlen(png_path);
+    char *cmd_line = (char *)calloc(full_size, sizeof(char));
+    if (cmd_line == NULL) {
+        return NULL;
+    }
+    snprintf(cmd_line, full_size, "dot \"%s\" -Tpng  -o \"%s\"", txt_path, png_path);
+    return cmd_line;
+}
+
+int StartGraphvizTxtCmd(const char *txt_path, const char *png_path) {
+    assert(txt_path);
+    assert(png_path);
+
+    char *tmp_ptr = (char *)CrPngGraphLine(txt_path, png_path);
+    if (tmp_ptr == NULL) {
+        V_ERRS(fprintf(stderr, "Did not manage to construct .dot file by %s and %s file-pathes\n", txt_path, png_path);)
+        return errno;
+    }
+    int sys_status = 0;
+    system(tmp_ptr);
+    sys_status = errno;
+    free(tmp_ptr);
+    return sys_status;
+}
+
+void GetGraphTree(tree_node_t *start_node, const char *txt_f_name, const char *png_f_name, const char *commentary) {
+    assert(start_node);
+
+    if (txt_f_name == NULL) {
+        txt_f_name = DFLT_TXT_NAME;
+    }
+    if (png_f_name == NULL) {
+        png_f_name = DFLT_PNG_NAME;
+    }
+    if (commentary == NULL) {
+        commentary = "";
+    }
+    FILE *fp = fopen(txt_f_name, "w");
+    GraphBranch(fp, start_node, commentary);
+    fclose(fp);
+    StartGraphvizTxtCmd(txt_f_name, png_f_name);
+}
 
 // bin_node_err_t GetLeftBranchFile(const char *f_name, tree_node_t *parent_node) {
 //     assert(f_name);
