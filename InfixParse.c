@@ -5,7 +5,7 @@
 #include <ctype.h>
 #include <string.h>
 
-#define CUMMING_DUMP
+// #define CUMMING_DUMP
 
 #ifdef CUMMING_DUMP
     #define CUM_ON(...) __VA_ARGS__
@@ -29,7 +29,6 @@
 #else
     #define V_ERRS(...)
 #endif
-
 
 #define SYM_TERMINATOR '\0'
 #define SYM_SUMMATOR '+'
@@ -196,6 +195,7 @@ static const size_t VARS_BY_NUM_ARR_SIZE = sizeof(VARIABLES_BY_NUM) / sizeof(VAR
 tree_node_t *GetG(const char **string);
 tree_node_t *GetE(const char **str);
 tree_node_t *GetT(const char **str);
+tree_node_t *GetS(const char **str);
 tree_node_t *GetP(const char **str);
 funcs_t GetFuncFromStr(const char *buf);
 tree_node_t *GetF(const char **str);
@@ -220,7 +220,6 @@ void GetGraphTree(tree_node_t *start_node, const char *txt_f_name, const char *p
 
 #define _NUM(___val_) NewNode(CONST, (node_data_t){.const_val = ___val_}, NULL, NULL, NULL)
 #define _VAR(___var_) NewNode(VARIABLE, (node_data_t){.var_ind = ___var_}, NULL, NULL, NULL)
-
 #define _ADD(___node_left_, ___node_right_) NewDoubleArgNode(ADD_F, ___node_left_, ___node_right_)
 #define _MULT(___node_left_, ___node_right_) NewDoubleArgNode(MULT_F, ___node_left_, ___node_right_)
 #define _SUB(___node_left_, ___node_right_) NewDoubleArgNode(SUB_F, ___node_left_, ___node_right_)
@@ -233,7 +232,7 @@ void GetGraphTree(tree_node_t *start_node, const char *txt_f_name, const char *p
 
 int main() {
     VARIABLES_BY_NUM[GetVariableNumBySym('x')].value = 10;
-    const char *string = "ln(10*2+5*(20*4+100)+1+exp(exp(2)))+ln(x*x+50)";
+    const char *string = "ln(10*2+5*(20*4+100)+1+exp(exp(2)))+ln(x*x+50)*3^2^(4+1)";
     tree_node_t *new_node = GetG(&string);
     GetGraphTree(new_node, "TxtGraph.txt", "MyAnotherPng.png", "NO COM");
     // FILE *fp = fopen("TxtGraph.txt", "w");
@@ -272,13 +271,12 @@ tree_node_t *GetE(const char **str) {
         int oper = **str;
         (*str)++;
         tree_node_t *new_val = GetT(str);
-        tree_node_t *res_node = NULL;
         switch (oper) {
         case SYM_SUMMATOR:
-            val = res_node = _ADD(val, new_val);
+            val = _ADD(val, new_val);
             break;
         case SYM_SUBTRACTOR:
-            val = res_node = _SUB(val, new_val);
+            val = _SUB(val, new_val);
             break;
         };       
     }
@@ -289,12 +287,12 @@ tree_node_t *GetT(const char **str) {
     assert(str);
     assert(*str);
 
-    tree_node_t *val = GetP(str);
+    tree_node_t *val = GetS(str);
     // printf("%d\n", val);
     while (**str == SYM_MULTIPLIER || **str == SYM_DIVIDOR) {
         int oper = **str;
         (*str)++;
-        tree_node_t *new_val = GetP(str);
+        tree_node_t *new_val = GetS(str);
         // printf("%d\n", new_val);
         switch (oper) {
         case SYM_MULTIPLIER:
@@ -306,6 +304,21 @@ tree_node_t *GetT(const char **str) {
         };
     }
     return val;
+}
+
+#define SYM_POWER '^'
+
+tree_node_t *GetS(const char **str) {
+    assert(str);
+    assert(*str);
+
+    tree_node_t *base = GetP(str);
+    while (**str == SYM_POWER) {
+        (*str)++;
+        tree_node_t *powery = GetP(str);
+        base = _POW(base, powery);
+    }
+    return base;
 }
 
 tree_node_t *GetP(const char **str) {
@@ -489,7 +502,6 @@ tree_node_t *NewDoubleArgNode(funcs_t op, tree_node_t *node_left, tree_node_t *n
     }
     return res;
 }
-
 
 // tree_node_t *CreateNode(elem_tree_t val, node_type_t type) {
 
